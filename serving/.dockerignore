@@ -1,0 +1,10 @@
+# Files Docker never copies into the build: the image gets only app/, the model and the requirements
+tests/
+__pycache__/
+*.pyc
+model/parity_sample.json
+train_mlflow.py
+export_model.py
+latency.py
+requirements.txt
+mlflow_store/

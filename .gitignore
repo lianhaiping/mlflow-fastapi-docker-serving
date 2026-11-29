@@ -1,0 +1,19 @@
+# Python and editor clutter
+__pycache__/
+*.pyc
+.env
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local environment, MLflow's database and artifacts, exported model, data
+.venv/
+mlflow_store/
+mlruns/
+mlartifacts/
+*.db
+serving/model/
+xgboost-model*
+data/
+*.log
+.pytest_cache/

@@ -1,0 +1,49 @@
+# serving-ci.yml - GitHub Actions runs this on every push and pull request that touches serving/.
+# Two jobs on GitHub's own Linux machines, free for public repos, no AWS credentials involved:
+#   test   install the API's packages and run the tests (on the dummy model: CI has no data or MLflow)
+#   image  build the Docker image, start a container, and check /health and /score answer
+name: serving-ci
+
+on:
+  push:
+    paths: ["serving/**", ".github/workflows/serving-ci.yml"]
+  pull_request:
+    paths: ["serving/**", ".github/workflows/serving-ci.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install packages
+        run: pip install -r serving/requirements-serve.txt pytest==9.1.1 httpx==0.28.1
+      - name: Run the tests
+        run: pytest -v
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make a stand-in model (the real one is never in the repo)
+        run: |
+          pip install xgboost-cpu==2.1.4 numpy==2.5.3
+          python serving/tests/make_dummy_model.py serving/model
+      - name: Build the image
+        run: docker build -t fraud-scoring:ci serving
+      - name: Start a container and check it answers
+        run: |
+          docker run -d --name svc -p 8080:8080 fraud-scoring:ci
+          for i in $(seq 1 20); do curl -sf http://127.0.0.1:8080/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8080/health
+          python -c "import json; print(json.dumps({'transactions': [{**{f'V{i}': 0.0 for i in range(1, 29)}, 'Amount': 10.0}]}))" > body.json
+          curl -sf -X POST http://127.0.0.1:8080/score -H 'Content-Type: application/json' -d @body.json
+      - name: Show the container's log if anything failed
+        if: failure()
+        run: docker logs svc

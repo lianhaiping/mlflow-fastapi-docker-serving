@@ -1,0 +1,6 @@
+# What the Docker image installs: only what the API needs to run (no MLflow, no pandas, no training tools)
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.13.5
+numpy==2.5.3
+xgboost-cpu==2.1.4        # CPU-only build of XGBoost 2.1.4: same model format, about 200 MB smaller than "xgboost"
