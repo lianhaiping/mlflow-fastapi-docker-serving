@@ -58,6 +58,7 @@ mlflow-fastapi-docker-serving/
 ├── pytest.ini
 ├── .gitignore
 ├── .github/workflows/serving-ci.yml   CI: tests, then build the image and smoke-test a container
+├── docs/release-flow.png              the production release flow diagram
 └── serving/
     ├── train_mlflow.py                retrain, track in MLflow, gate, register, set the alias
     ├── export_model.py                copy the champion from the registry into serving/model/
@@ -161,9 +162,33 @@ CI skips the parity tests because the real model and data never enter the reposi
 
 **A latency note.** Measured through Docker Desktop's port forwarding on Windows, the service looked like 52 ms. Measuring one layer at a time showed the model takes 1 to 2 ms and the service 4.6 ms when called from inside the container; the gap was the port forwarding, and the timing middleware was counting the wait for the request body. Measure where production traffic comes from.
 
-## Next: Phase 3
+## Production release flow, and where this repo fits
 
-Continuous delivery and monitoring: CI signs in to AWS through an OIDC role, exports the champion from a hosted MLflow (a SageMaker AI MLflow App), builds the real image, runs container parity on a golden set, pushes to Amazon ECR, and deploys to staging and production behind a human approval, with smoke tests and a canary. A scheduled Evidently job tracks input, score and performance drift in MLflow, and alerts trigger a retrain that goes back through the same gate.
+![ML model release flow on AWS](docs/release-flow.png)
+
+Every release candidate, whether a first model, a retrain or a code change, follows one path. Two decisions are human; everything else is automated by GitHub Actions (or Jenkins), with MLflow for tracking, registry and versioning and AWS for running the service. Registering a model makes it a *candidate*, not an approved release: releases go through git, and production needs its own sign-off.
+
+| # | Stage | What happens | Who |
+| --- | --- | --- | --- |
+| 1 | Change | A model is trained or retrained, or code is pushed, in a secure cloud workspace or CI, not on laptops | Developer |
+| 2 | Train and track | Parameters, metrics, data version and the model are logged as an MLflow run | Automatic |
+| 3 | Register and gate | Every model becomes a registry version; the gate checks performance (lift, bootstrap interval above 0), plus data, fairness and explainability checks where the model's risk requires; a pass moves `@champion`, which marks a candidate | Automatic |
+| 4 | Release pull request | Pins the exact `model_version: N` and its checksum in `model.yaml`, or carries the code change; a reviewer merges. **Decision 1, release selection** | Model development team |
+| 5 | CI checks | Confirm version N has `gate = passed`, export it, run API tests and in-process parity (saved model = training) | Automatic |
+| 6 | Build image, tag once | Immutable tag: model version + commit | Automatic |
+| 7 | Test the image | The CI runner starts the container on a temporary `localhost/score` endpoint; container parity (container = saved model) and a vulnerability scan; a failing image never reaches the registry | Automatic |
+| 8 | Push to ECR, sign digest | Only a passing image is pushed; the `sha256` digest is signed and gets an SBOM | Automatic |
+| 9 | Deploy to staging | CD deploys by digest behind a load balancer in a separate AWS account; health, schema and inference smoke tests | Automatic |
+| 10 | Release approval | Staging results reviewed. **Decision 2, production authorization** | Model risk, business owner |
+| 11 | Deploy to production | Same digest, live endpoint at 0% traffic via weighted routing (ECS: ALB weighted / blue-green; EKS: Argo Rollouts + ingress or mesh) | Automatic |
+| 12 | Smoke test, canary | Smoke tests, then 10% of traffic; configured alarms roll back automatically | Automatic |
+| 13 | Full traffic, monitoring | The monitoring and retraining loop takes over: drift, delayed-label performance, business outcomes, latency | Automatic |
+
+**Tests.** API tests follow the code; parity tests follow the model against one answer key (the training-time scores), in-process and then inside the image, so a failure shows where to look; smoke tests follow each deployment.
+
+**The CI runner** in production is ephemeral and self-hosted in the AWS account (for example AWS CodeBuild as a GitHub Actions runner, or Actions Runner Controller on EKS), so the real model and golden set never leave AWS. This repo's CI uses GitHub-hosted runners and a stand-in model.
+
+**Where this repo fits.** Phase 2 builds stages 2 to 3 (MLflow tracking, registry and gate), stage 5 (export, API tests, in-process parity), and stages 6 to 7 locally (image build, container parity), plus CI that tests and builds the image on every push. Phase 3 adds the rest on AWS: the release pull request, CI with the real model through an OIDC role and a hosted MLflow (a SageMaker AI MLflow App), scan, push to ECR and signing, CD to staging and production with approval, smoke tests and a canary, and a monitoring loop (a scheduled Evidently job tracking drift in MLflow, with alerts triggering a retrain through the same gate).
 
 ## Data
 
