@@ -4,7 +4,11 @@
 
 A real-time scoring service for an XGBoost fraud model, built the vendor-neutral way: every training run tracked in **MLflow**, every candidate registered and promoted only by an automated **release gate**, the approved model served by a **FastAPI** service in a **Docker** image I build myself, with **parity tests** proving the served scores equal training's, and **CI** that tests and builds the image on every push.
 
-This is Phase 2 of a two-part project. [Phase 1](https://github.com/lianhaiping/sagemaker-fraud-xgboost-pipeline) trained, gated and deployed the same model on Amazon SageMaker using AWS's prebuilt containers. Phase 2 takes the same champion off AWS's containers and owns the whole path from training run to running container.
+This is Phase 2 of a three-part project. [Phase 1](https://github.com/lianhaiping/sagemaker-fraud-xgboost-pipeline) trained, gated and deployed the same model on Amazon SageMaker using AWS's prebuilt containers. Phase 2 takes the same champion off AWS's containers and owns the whole path from training run to running container.
+
+![ML model release flow on AWS](docs/release-flow.png)
+
+*The production release flow this project builds toward. Phase 2 covers MLflow tracking, registry and gate, the FastAPI service with API and parity tests, the Docker image and CI; Phase 3 adds delivery and monitoring on AWS. Details in [Production release flow, and where this repo fits](#production-release-flow-and-where-this-repo-fits).*
 
 **Results**
 
@@ -164,9 +168,7 @@ CI skips the parity tests because the real model and data never enter the reposi
 
 ## Production release flow, and where this repo fits
 
-![ML model release flow on AWS](docs/release-flow.png)
-
-Every release candidate, whether a first model, a retrain or a code change, follows one path. Two decisions are human; everything else is automated by GitHub Actions (or Jenkins), with MLflow for tracking, registry and versioning and AWS for running the service. Registering a model makes it a *candidate*, not an approved release: releases go through git, and production needs its own sign-off.
+The diagram at the top shows the full flow. Every release candidate, whether a first model, a retrain or a code change, follows one path. Two decisions are human; everything else is automated by GitHub Actions (or Jenkins), with MLflow for tracking, registry and versioning and AWS for running the service. Registering a model makes it a *candidate*, not an approved release: releases go through git, and production needs its own sign-off.
 
 | # | Stage | What happens | Who |
 | --- | --- | --- | --- |
